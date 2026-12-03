@@ -1,0 +1,163 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in,top=0.98in,bottom=1in,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,fancyhdr,hyperref,microtype}
+\definecolor{ink}{HTML}{19485B}
+\hypersetup{colorlinks=true,linkcolor=ink,citecolor=ink,urlcolor=ink,
+  pdftitle={The Undecidability of Eventual Disclosure},
+  pdfauthor={Noah Weinberger + GPT 6.2 Astra},
+  pdfsubject={Witness-gated key release, exact guessing probabilities, and Lean proofs}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\textit{The undecidability of eventual disclosure}}
+\fancyhead[R]{\small Weinberger + GPT 6.2 Astra}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5.2pt plus 0.5pt minus 0.5pt}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\result}[1]{\par\medskip\noindent\textbf{#1.}\enspace}
+\newcommand{\B}{\{0,1\}}
+\newcommand{\accept}{\mathsf{accept}}
+\newcommand{\nil}{\bot}
+\urlstyle{same}
+\begin{document}
+\thispagestyle{plain}
+{\small\sffamily\color{ink} CRYPTOGRAPHY AND COMPUTABILITY}\par
+\vspace{5pt}
+{\fontsize{27}{31}\selectfont\bfseries The Undecidability of\\Eventual Disclosure\par}
+\vspace{4pt}
+{\large Finite witnesses, one-time pads, and a sharp guessing bound}\par
+\vspace{5pt}
+{\large Noah Weinberger + GPT 6.2 Astra}\hfill 3 December 2026\par
+\vspace{4pt}\noindent{\color{ink}\rule{\linewidth}{0.8pt}}
+\smallskip
+\textbf{Abstract.} Can a verifier always finish checking a request to open an encrypted message while eventual disclosure remains impossible to predict? We construct online key-release protocols with this property. A trusted custodian holds a fresh one-time pad and releases it on finite evidence of a computation. We count exactly how many guesses an observer can get right, including when it chooses its next request based on the ciphertext and previous denials. In one four-ticket protocol, the best eventual success probability is either $5/8$ or $7/8$. Every finite-horizon score is computable. No total computable estimator achieves error strictly below $1/8$ on every program, and the constant $3/4$ attains error exactly $1/8$. A two-custodian variant also hides the message after one holder reveals its share. A separate theorem rules out an offline encoding with perfect opening and perfect hiding under explicit finite-randomness hypotheses. The algorithms and proofs accompany the paper in Lean 4.
+
+\section{From program execution to key release}
+Zhang surveys halting, Hilbert's tenth problem, Kolmogorov complexity, and incompleteness as possible starting points for cryptography \cite{zhang}. Zhang's finite example masks a bit using the inner product of a secret and a public random vector. Its security requires an average-case one-wayness assumption on a quadratic map. Our starting point is Zhang's suggestion in the same section that a verifier could check finite evidence of program execution.
+
+Suppose a custodian can publish an opening after checking one particular execution. Someone asks, before any evidence arrives, how likely an observer is eventually to recover the message. We give the custodian an executable procedure. We encode the halting question into the observer's recovery probability and measure how accurately an algorithm can forecast that probability.
+
+The pad supplies secrecy under Shannon's one-use assumptions \cite{shannon}. Undecidability constrains advance prediction of disclosure. Whether fundamental computational limits can yield efficient average-case public-key security remains open here.
+
+\newpage
+\section{Algorithms and custody}
+Fix a message length $n$ and a public policy $P$. A leaf of $P$ holds a pair $(e,x)$, a partial-recursive program and its input. A leaf certificate supplies a natural evaluation bound $t$. Mathlib provides a total option-valued evaluator $E_t(e,x)$ \cite{mathlib}. Write
+\[
+  \accept(e,x,t)=1 \quad\Longleftrightarrow\quad E_t(e,x)\text{ returns a value}.
+\]
+Every call terminates. The bound is an index in this evaluator. Its numeric value has no specified relationship to seconds, processor instructions, or polynomial verification time in its binary length.
+
+\begin{center}\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}lll@{}}
+\toprule Policy & Certificate & Acceptance condition\\\midrule
+Leaf $(e,x)$ & $t$ & $\accept(e,x,t)=1$\\
+$P\land Q$ & $(u,v)$ & Both child checks succeed\\
+$P\lor Q$ & $\mathsf{left}(u)$ or $\mathsf{right}(v)$ & Selected child check succeeds\\\bottomrule
+\end{tabular}
+\end{center}
+A certificate of the wrong shape is rejected. Disjunction can certify a formula even if one branch runs forever. Each envelope has one pad, including envelopes with conjunctions.
+
+\result{Setup and opening} Sample $K$ uniformly from $\B^n$, independently of $m$, the public policy, and the observer's coins. Publish the header $(P,C)$ with $C=m\oplus K$. Store the header, verifier, and pad in the envelope's private custody record. A submitter supplies a certificate $u$ for this record. The custodian returns $K$ if the stored verifier accepts $u$ under the stored policy. Otherwise it returns $\nil$. The recipient computes $C\oplus K$.
+
+\result{Correctness} An accepted opening recovers the original $m$, since $(m\oplus K)\oplus K=m$. A valid certificate exists exactly when the policy is true under the recursive interpretation of halting at a leaf, conjunction at an AND, and disjunction at an OR. The forward proof inspects the certificate. The converse builds a pair from two certificates or tags the successful branch.
+
+\result{Worked instance} Let $A$ say that successor halts at input 0, $B$ that a particular search halts at input 0, and $D$ that the zero function halts at input 3. For $A\land(B\lor D)$, select $D$ and use the same bound at both visited leaves. Mathlib's zero-function check at input 3 requires $t>3$. The certificate at $t=3$ is rejected. At $t=4$ it opens the envelope. In the Lean demo the latter call recovers the sample message byte $65$.
+
+\result{Two-custodian conjunction} Use additive two-of-two sharing \cite{bl}. The sender samples independent uniform $K_L,K_R$ and publishes $C=m\oplus K_L\oplus K_R$. Each custodian holds one share and checks its own certificate. Both grants together recover $m$. Even after seeing $C$, an observer may choose one holder and learn its whole share. The joint view still has the same distribution for every message of length $n$. To see why, fix $C$ and the exposed share. Changing the hidden share by $m_0\oplus m_1$ preserves both, including the choice of holder. This bijection proves exact equality of event counts. Collecting both shares allows decryption.
+
+\newpage
+\section{What the observer learns}
+Fix two messages $m_0,m_1\in\B^n$, a public policy, a deterministic query strategy, and a finite query budget. The strategy sees the ciphertext and all preceding rejections. At each step it can stop or choose the next certificate. Write $H(C)$ for the rejection history and the first accepted certificate, if any. This history depends only on public data. A successful submission separately returns the pad.
+
+\result{Theorem 1 (exact privacy before an opening)} Every event on $(C,H(C))$ has the same probability in the two message experiments. In particular, transcripts in which all submissions are denied have the same law.
+
+\textit{Proof.} For a pad $k$ in the first experiment choose
+\[
+        k'=m_1\oplus(m_0\oplus k).
+\]
+This map pairs pads bijectively. It gives the same ciphertext in the second experiment, so the strategy chooses the same certificates and receives the same decisions. Every observable event has the same number of satisfying pads in both experiments. Divide by $2^n$. The argument holds for each fixed choice of independent public metadata or strategy randomness, and hence after averaging over those choices.\hfill$\square$
+
+\result{Theorem 2 (optimal guessing from the full transcript)} For distinct challenge messages and a uniform challenge bit $b$, include the returned pad in the view whenever a grant occurs. Let $G$ be the set of ciphertexts on which the strategy obtains a grant. The optimal one-guess success probability is
+\[
+       p_{\rm guess}=\frac{2^n+|G|}{2^{n+1}}
+                  =\frac12+\frac12\Pr[\mathrm{grant}].
+\]
+\textit{Proof.} For each ciphertext there is exactly one possible pad for each message. A denial leaves the two cases indistinguishable, and any binary guess wins once. A grant identifies the message, so a suitable guess wins twice. Guessing zero on denial and decrypting on grant attains the count. For messages 1 and 3 on two bits, consider a strategy that obtains a grant only at ciphertext 0. There are eight equiprobable message-pad pairs and the optimal guess wins five. This is posterior guessing vulnerability in the sense of Smith \cite{smith}.\hfill$\square$
+
+\result{Which policies can release?} Acceptance persists at larger evaluation bounds. Soundness and completeness of $E_t$ give $(\exists t\,\accept(e,x,t)=1)$ exactly when $e(x)$ halts. Increasing bounds recognize positive cases. At fixed input, no algorithm even semidecides all and only permanently closed programs \cite{turing,mathlib}. Every total computable bound $T(e)$ misses some halting program, since a complete bound would decide halting. A client who never submits a witness may leave a releasable envelope closed.
+
+\newpage
+\section{A sharp bound on forecasting disclosure}
+Choose an index uniformly from a public list of $N>0$ tickets, independently of a uniform challenge bit and a uniform one-bit pad. At a specified evaluation horizon the observer sees the index, ciphertext, and either the pad or $\nil$. Suppose exactly $g$ tickets grant at that horizon. There are $4N$ equiprobable outcomes. Each closed ticket contributes two correct guesses and each open ticket contributes at most four. The same rule attains the bound on every ticket. Guess zero without a pad and decrypt with a pad. Thus
+\[
+               p^*=\frac{2N+2g}{4N}=\frac12+\frac{g}{2N}.
+\]
+The bound covers rules that depend on the public ticket index. Randomization averages their scores. The calculation at successive horizons describes separate experiments on fresh pads.
+
+For any program $e$, set $a_t=\accept(e,0,t)$ and use four tickets with decisions $(1,a_t,a_t,0)$. The repeated gate assigns half of the probability mass to the program. The two fixed tickets keep both eventual scores strictly between chance and certainty.
+\begin{center}\renewcommand{\arraystretch}{1.16}
+\begin{tabular}{@{}lccc@{}}
+\toprule Machine gate & Granting tickets & Optimal wins & Success probability\\\midrule
+Closed at $t$ & 1 of 4 & 10 of 16 & $5/8$\\
+Open at $t$ & 3 of 4 & 14 of 16 & $7/8$\\\bottomrule
+\end{tabular}
+\end{center}
+The finite score stabilizes for each $e$. Its limit is $7/8$ exactly when $e(0)$ halts, and $5/8$ otherwise. An observation of $\nil$ is available at a finite horizon. The limit describes a sequence of scores. The custodian never needs to issue a verdict about a program running forever.
+
+\result{Theorem 3 (sharp approximation gap)} No total computable rational-valued function estimates this eventual success probability with absolute error strictly less than $1/8$ on every input program. Worst-case error $1/8$ is attainable.
+
+\textit{Proof.} Compare the proposed estimate with $3/4$. A value strictly above $3/4$ certifies the high case and a value strictly below certifies the low case. The error hypothesis excludes equality. This procedure would decide whether $e(0)$ halts. Conversely, $3/4$ has absolute error exactly $1/8$ in both cases. Every qualifying estimate is positive. Lean represents it by a natural numerator and a positive denominator, each computable from $e$, and compares by cross multiplication.\hfill$\square$
+
+The observer can execute the optimal guessing rule on every instance. The obstruction concerns predicting how often the rule will succeed. For a sampler concentrated on a known program, the limiting score can be trivial to predict.
+
+\newpage
+\section{Why the offline version fails}
+Could a sender discard the custody record after encryption and let anyone with a witness decrypt using only public data? An obstruction applies to the following information-theoretic specification.
+
+\result{Theorem 4 (offline obstruction)} Let $N(e)>0$ be a total computable number of equally likely random tapes. For $b\in\B$, suppose $\mathsf{Enc}(b,e,i)$ is a total computable public ciphertext encoding, with allowed tapes $0\leq i<N(e)$. The following two conditions cannot hold together for every $e$.
+\begin{enumerate}\setlength{\itemsep}{2pt}
+\item If $e(0)$ halts, one decoder $D_e$ recovers the bit for every tape. That is, $D_e(\mathsf{Enc}(b,e,i))=b$ for all $b,i$ in the experiment. A witness could select $D_e$.
+\item If $e(0)$ runs forever, the ciphertext distributions for 0 and 1 are identical. With equally likely tapes, their ciphertext lists agree up to permutation.
+\end{enumerate}
+
+\textit{Proof.} Enumerate the two finite lists of ciphertexts and test all pairs for equality. A hit on a halting program would force the same decoder to return both bits on one ciphertext, so the lists have disjoint supports. On a nonhalting program the two nonempty distributions coincide, so there must be a hit. Reporting that the program halts exactly when the supports are disjoint gives a total computable halting classifier. The decoder itself need never be computed.\hfill$\square$
+
+The enumeration can take arbitrarily long. Its termination suffices for the contradiction. The theorem requires a public encoder, effectively bounded finite coins, perfect decoding on positive instances, and exact hiding on negative instances. Computational witness encryption uses a different security condition. Garg et al. use a related distribution-distance argument in their analysis of statistical witness encryption for NP \cite[sec.~6.1]{we}.
+
+\result{Relation to earlier mechanisms} Trusted agents appear in timed-release cryptography \cite{rsw}, and checking supplied authorization evidence has a long history \cite{appel}. Here the service checks a finite computation certificate. In the single-custodian version a corrupt custodian already has the pad. In the split version collusion reveals both shares. An observer can also modify an unauthenticated XOR ciphertext. The game assumes fixed headers, private custody, independent one-use pads, and an observer of the modeled transcript. Transport, side channels, integrity, and key distribution would require separate mechanisms and proofs.
+
+Quantitative information flow asks related questions about bounding what a program reveals \cite{yt}. Our results concern a specified release service, an explicit optimal guess, and the exact worst-case constant for estimating its limiting score.
+
+\newpage
+\section{Reproducing the formal results}
+The \href{https://github.com/NoahWLono/computable-release}{project repository on GitHub} pins Lean 4.24.0 and mathlib v4.24.0. It contains the envelope implementation, the guessing games, their reductions, and this LaTeX source. The evaluator, its adequacy lemmas, and the fixed-input halting theorem come from mathlib. All probabilities in the proofs reduce to finite counts and arithmetic.
+
+\begin{center}\small\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}ll@{}}
+\toprule Result & Lean declaration (namespace omitted)\\\midrule
+Opening and composition & \code{envelope\_correct}, \code{exists\_certificate\_iff}\\
+Two-custodian conjunction & \code{certificate\_open}, \code{one\_share\_count} (Split)\\
+Pre-opening event counts & \code{public\_event\_count}\\
+Adaptive guesses & \code{wins\_le}, \code{wins\_attained} (Adaptive)\\
+Release and halting & \code{eventuallyReleases\_iff\_dom}\\
+Failure of computable budgets & \code{misses\_computable\_cutoff}\\
+Ticket score and attainment & \code{optimum\_formula}, \code{score\_optimal}\\
+Limit and sharp gap & \code{stabilizes}, \code{no\_eighth\_estimator}, \code{midpoint\_sharp}\\
+Offline obstruction & \code{no\_offline\_scheme}\\\bottomrule
+\end{tabular}
+\end{center}
+Run \code{make check} to build the proofs, print their axiom dependencies, and run the denied and accepted byte examples. Run \code{make paper} to rebuild this PDF with Tectonic. The demo reads a byte from the operating system in a single process. Uniform independent pads and separation of the service from the observer are hypotheses of the mathematical experiment.
+
+\begingroup\small\setlength{\parskip}{0pt}
+\begin{thebibliography}{10}\raggedright\setlength{\itemsep}{2pt}
+\bibitem{zhang} Y. Zhang. \textit{What AI Cannot Solve: Rethinking the Foundations of Cryptography}. 30 Nov. 2026, sec.~4. \href{https://arxiv.org/abs/2611.41407v1}{arXiv:2611.41407v1}.
+\bibitem{shannon} C. E. Shannon. Communication theory of secrecy systems. \textit{Bell System Technical Journal} 28 (1949), 656--715. \href{https://doi.org/10.1002/j.1538-7305.1949.tb00928.x}{doi:10.1002/j.1538-7305.1949.tb00928.x}.
+\bibitem{mathlib} The mathlib community. \textit{Mathlib.Computability.PartrecCode} and \textit{Halting}. Lean 4, v4.24.0, commit \code{f897ebcf72cd}. \href{https://github.com/leanprover-community/mathlib4/tree/f897ebcf72cd16f89ab4577d0c826cd14afaafc7/Mathlib/Computability}{Pinned library sources}.
+\bibitem{bl} J. Benaloh and J. Leichter. Generalized secret sharing and monotone functions. \textit{CRYPTO 88}, LNCS 403, 27--35. \href{https://doi.org/10.1007/0-387-34799-2_3}{Springer proceedings}.
+\bibitem{smith} G. Smith. On the foundations of quantitative information flow. \textit{FoSSaCS} (2009), 288--302. \href{https://doi.org/10.1007/978-3-642-00596-1_21}{doi:10.1007/978-3-642-00596-1\_21}.
+\bibitem{turing} A. M. Turing. On computable numbers, with an application to the Entscheidungsproblem. \textit{Proc. London Math. Soc.} s2-42 (1937), 230--265. \href{https://doi.org/10.1112/plms/s2-42.1.230}{doi:10.1112/plms/s2-42.1.230}.
+\bibitem{we} S. Garg, C. Gentry, A. Sahai, and B. Waters. Witness encryption and its applications. \textit{STOC} (2013). \href{https://eprint.iacr.org/2013/258}{IACR ePrint 2013/258}.
+\bibitem{rsw} R. L. Rivest, A. Shamir, and D. A. Wagner. \textit{Time-lock puzzles and timed-release crypto}. MIT/LCS/TR-684 (1996). \href{https://people.csail.mit.edu/rivest/pubs/RSW96.pdf}{MIT technical report}.
+\bibitem{appel} A. W. Appel and E. W. Felten. Proof-carrying authentication. \textit{ACM CCS} (1999), 52--62. \href{https://doi.org/10.1145/319709.319718}{doi:10.1145/319709.319718}.
+\bibitem{yt} H. Yasuoka and T. Terauchi. On bounding problems of quantitative information flow. \textit{Journal of Computer Security} 19 (2011). \href{https://arxiv.org/abs/1112.4237}{arXiv:1112.4237}.
+\end{thebibliography}\endgroup
+\end{document}
